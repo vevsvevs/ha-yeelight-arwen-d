@@ -51,6 +51,7 @@ MONOB_PROPERTIES = {"power": 1, "bright": 3, "off_delay": 7}
 # color_mode values of the main light.
 COLOR_MODE_RGB = 1
 COLOR_MODE_CT = 2
+COLOR_MODE_HSV = 3
 COLOR_MODE_FLOW = 14
 
 # Last parameter of set_power / bg_set_power: the mode the light switches into.

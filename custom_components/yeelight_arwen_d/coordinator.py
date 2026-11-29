@@ -214,8 +214,13 @@ class ArwenCoordinator(DataUpdateCoordinator[dict[str, str]]):
                 state.update(await self._async_read_optional(STARTUP_PROPS))
             elif self.model == MODEL_ARWEN_D:
                 state.update(await self._async_read_optional(
-                    (POWER_ON_PROPERTY, "flowing", "bg_flowing"),
+                    (POWER_ON_PROPERTY, "flowing", "bg_flowing", "bg_hue", "bg_sat"),
                 ))
+                if self.data and str(self.data.get("bg_flowing")) == "1" and str(state.get("bg_flowing")) == "0":
+                    _LOGGER.debug(
+                        "Ambient Flow stopped: bg_lmode=%s bg_rgb=%s bg_hue=%s bg_sat=%s bg_ct=%s",
+                        state["bg_lmode"], state["bg_rgb"], state.get("bg_hue"), state.get("bg_sat"), state["bg_ct"],
+                    )
             if self.model == MODEL_COLORC and state["power"] not in ("on", "off"):
                 raise MiioError("get_prop: missing GU10 power state")
             self._normalize_effect_state(state)

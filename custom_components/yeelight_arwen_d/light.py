@@ -28,6 +28,7 @@ from .const import (
     COLORC_TRANSITION_MS,
     COLOR_MODE_CT,
     COLOR_MODE_FLOW,
+    COLOR_MODE_HSV,
     COLOR_MODE_RGB,
     DOMAIN,
     EFFECT_BY_INDEX,
@@ -101,6 +102,15 @@ def to_brightness(percent: str) -> int:
 def to_rgb(value: str) -> tuple[int, int, int]:
     v = num(value)
     return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
+
+
+def yeelight_rgb(
+    mode: int, rgb: str, hue: str | None, saturation: str | None,
+) -> tuple[int, int, int]:
+    """Use the HSV properties when the RGB property may still hold an older color."""
+    if mode == COLOR_MODE_HSV and hue not in (None, "") and saturation not in (None, ""):
+        return tuple(round(channel * 255) for channel in hsv_to_rgb(num(hue) / 360, num(saturation) / 100, 1))
+    return to_rgb(rgb)
 
 
 def from_rgb(rgb: tuple[int, int, int]) -> int:
@@ -330,14 +340,8 @@ class ColorcLight(GU10Light):
         flowing = self.is_on and str(data["flowing"]) == "1"
         self._attr_effect = EFFECT_FLOW if flowing else EFFECT_OFF
         self._attr_color_temp_kelvin = clamp_kelvin(num(data["ct"], MIN_KELVIN))
-        self._attr_rgb_color = to_rgb(data["rgb"])
         mode = num(data["color_mode"], COLOR_MODE_CT)
-        if mode == 3 and data["hue"] not in (None, "") and data["sat"] not in (None, ""):
-            # Yeelight reports HSV as mode 3 and the rgb field can refer to an older color.
-            self._attr_rgb_color = tuple(
-                round(channel * 255)
-                for channel in hsv_to_rgb(num(data["hue"]) / 360, num(data["sat"]) / 100, 1)
-            )
+        self._attr_rgb_color = yeelight_rgb(mode, data["rgb"], data["hue"], data["sat"])
         if flowing:
             self._attr_color_mode = ColorMode.BRIGHTNESS
         else:
@@ -407,13 +411,14 @@ class AmbientLight(ArwenLight):
         self._attr_is_on = d["bg_power"] == "on"
         self._attr_brightness = to_brightness(d["bg_bright"])
         self._attr_color_temp_kelvin = clamp_kelvin(num(d["bg_ct"], MIN_KELVIN))
-        self._attr_rgb_color = to_rgb(d["bg_rgb"])
+        mode = num(d["bg_lmode"], COLOR_MODE_CT)
+        self._attr_rgb_color = yeelight_rgb(mode, d["bg_rgb"], d.get("bg_hue"), d.get("bg_sat"))
         flowing = self._attr_is_on and str(d.get("bg_flowing")) == "1"
         self._attr_effect = EFFECT_FLOW if flowing else EFFECT_OFF
         if flowing:
             self._attr_color_mode = ColorMode.BRIGHTNESS
         else:
-            self._attr_color_mode = ColorMode.RGB if num(d["bg_lmode"]) == COLOR_MODE_RGB else ColorMode.COLOR_TEMP
+            self._attr_color_mode = ColorMode.RGB if mode in (COLOR_MODE_RGB, COLOR_MODE_HSV) else ColorMode.COLOR_TEMP
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on and apply color and brightness with the requested fade."""
