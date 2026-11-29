@@ -48,6 +48,7 @@
           "effect": {
             "state": {
               "off": "Выключен",
+              "Flow": "Поток",
               "Night light": "Ночник",
               "Glittering": "Блеск",
               "Pinball": "Пинбол",
@@ -70,7 +71,15 @@
         }
       },
       "ambient": {
-        "name": "Фоновая подсветка"
+        "name": "Фоновая подсветка",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "off": "Выключен",
+              "Flow": "Поток"
+            }
+          }
+        }
       },
       "colorc": {
         "state_attributes": {

@@ -116,10 +116,15 @@ clarification before changing the lights. Use «на лампе У входа» 
 full light name. Use «в комнате Гостиная» to explicitly target an area.
 
 Use the effects listed for the target light. Arwen D offers its main-light
-effects, GU10 Multicolor offers Flow, and Ceiling3 offers Night light. Stopping
-an effect returns the ceiling lights to regular white light. On GU10 Multicolor
-it stops Flow and switches to white at the bulb's reported color temperature. An already-off
-lamp stays off.
+effects plus Flow on its main RGB ring. It also offers Flow on its ambient light.
+GU10 Multicolor offers Flow, and Ceiling3 offers Night light. Stopping
+an effect returns the main ceiling lights to regular white light. Arwen D's
+ambient Flow requests that the lamp keep the color reached at the moment it stops.
+GU10 Multicolor stops Flow and switches to white at the bulb's reported color temperature.
+An already-off lamp stays off.
+
+Arwen D Flow depends on the firmware accepting the flow commands over miIO and
+reporting `flowing` for the main light or `bg_flowing` for the ambient light.
 
 LLM conversation agents can also call the Yeelight effect tool when Home
 Assistant device control is enabled. The tool accepts either a light name or

@@ -176,7 +176,10 @@ class ArwenCoordinator(DataUpdateCoordinator[dict[str, str]]):
             if effect_running:
                 state["power"] = "on"
         elif self.model == MODEL_ARWEN_D:
-            effect_running = state["main_power"] == "on" and str(state["color_mode"]) == str(COLOR_MODE_FLOW)
+            effect_running = state["main_power"] == "on" and (
+                str(state["color_mode"]) == str(COLOR_MODE_FLOW)
+                or str(state.get("flowing")) == "1"
+            )
         else:
             return
 
@@ -208,9 +211,11 @@ class ArwenCoordinator(DataUpdateCoordinator[dict[str, str]]):
                     raise MiioError("get_prop: unexpected property list")
                 state = dict(zip(self.props, values))
             if self.model in (MODEL_MONOB, MODEL_CEILING3):
-                state.update(await self._async_read_startup_settings(STARTUP_PROPS))
+                state.update(await self._async_read_optional(STARTUP_PROPS))
             elif self.model == MODEL_ARWEN_D:
-                state.update(await self._async_read_startup_settings((POWER_ON_PROPERTY,)))
+                state.update(await self._async_read_optional(
+                    (POWER_ON_PROPERTY, "flowing", "bg_flowing"),
+                ))
             if self.model == MODEL_COLORC and state["power"] not in ("on", "off"):
                 raise MiioError("get_prop: missing GU10 power state")
             self._normalize_effect_state(state)
@@ -247,12 +252,12 @@ class ArwenCoordinator(DataUpdateCoordinator[dict[str, str]]):
             state["off_delay"] = str(delay)
         return state
 
-    async def _async_read_startup_settings(self, props: tuple[str, ...]) -> dict[str, str]:
+    async def _async_read_optional(self, props: tuple[str, ...]) -> dict[str, str]:
         # The main poll already reached this host. Optional reads need no IP rediscovery.
         try:
             settings = await self.hass.async_add_executor_job(self.client.send, "get_prop", list(props))
         except MiioError as err:
-            _LOGGER.debug("Optional startup settings unavailable: %s", err)
+            _LOGGER.debug("Optional properties unavailable: %s", err)
         else:
             if isinstance(settings, list):
                 return dict(zip(props, settings))
@@ -314,7 +319,7 @@ class ArwenCoordinator(DataUpdateCoordinator[dict[str, str]]):
                     result = await self.async_call(method, params)
                     if self.model in (MODEL_ARWEN_D, MODEL_COLORC) and method == "set_bright":
                         self._effect_brightness = str(params[0])
-                    if method == "set_default" and result != ["ok"]:
+                    if method in {"set_default", "start_cf", "stop_cf", "bg_start_cf", "bg_stop_cf"} and result != ["ok"]:
                         raise MiioError(f"{method}: unexpected result {result}")
                     if method == "action":
                         if not isinstance(result, dict) or result.get("code") != 0:

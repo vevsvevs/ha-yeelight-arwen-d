@@ -48,6 +48,7 @@
           "effect": {
             "state": {
               "off": "Off",
+              "Flow": "Flow",
               "Night light": "Night light",
               "Glittering": "Glittering",
               "Pinball": "Pinball",
@@ -70,7 +71,15 @@
         }
       },
       "ambient": {
-        "name": "Ambient light"
+        "name": "Ambient light",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "off": "Off",
+              "Flow": "Flow"
+            }
+          }
+        }
       },
       "colorc": {
         "state_attributes": {

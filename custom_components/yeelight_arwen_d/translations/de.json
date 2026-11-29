@@ -48,6 +48,7 @@
           "effect": {
             "state": {
               "off": "Aus",
+              "Flow": "Farbwechsel",
               "Night light": "Nachtlicht",
               "Glittering": "Funkeln",
               "Pinball": "Flipper",
@@ -70,7 +71,15 @@
         }
       },
       "ambient": {
-        "name": "Hintergrundbeleuchtung"
+        "name": "Hintergrundbeleuchtung",
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "off": "Aus",
+              "Flow": "Farbwechsel"
+            }
+          }
+        }
       },
       "colorc": {
         "state_attributes": {

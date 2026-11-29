@@ -120,6 +120,11 @@ def clamp_kelvin(kelvin: int) -> int:
     return min(MAX_KELVIN, max(MIN_KELVIN, kelvin))
 
 
+def flow_expression(level: int) -> str:
+    """Build the shared palette for a continuous color flow."""
+    return ",".join(f"{FLOW_STEP_MS},1,{color},{level}" for color in FLOW_COLORS)
+
+
 class ArwenLight(ArwenEntity, LightEntity):
     """Common setup of both lights."""
 
@@ -168,7 +173,7 @@ class MainLight(ArwenLight):
 
     _attr_translation_key = "primary_light"
     _attr_supported_features = LightEntityFeature.TRANSITION | LightEntityFeature.EFFECT
-    _attr_effect_list = [EFFECT_OFF, EFFECT_NIGHT_LIGHT, *EFFECTS]
+    _attr_effect_list = [EFFECT_OFF, EFFECT_NIGHT_LIGHT, EFFECT_FLOW, *EFFECTS]
 
     def __init__(self, coordinator: ArwenCoordinator) -> None:
         super().__init__(coordinator, "main")
@@ -176,18 +181,21 @@ class MainLight(ArwenLight):
     def _update_from_data(self) -> None:
         d = self.coordinator.data
         mode = num(d["color_mode"], COLOR_MODE_CT)
-        night_light = mode != COLOR_MODE_RGB and mode != COLOR_MODE_FLOW and num(d["nl_br"]) > 0
         self._attr_is_on = d["main_power"] == "on"
+        flowing = self._attr_is_on and str(d.get("flowing")) == "1"
+        night_light = not flowing and mode not in (COLOR_MODE_RGB, COLOR_MODE_FLOW) and num(d["nl_br"]) > 0
         self._attr_brightness = to_brightness(d["nl_br"] if night_light else d["bright"])
         self._attr_color_temp_kelvin = clamp_kelvin(num(d["ct"], MIN_KELVIN))
         self._attr_rgb_color = to_rgb(d["rgb"])
-        if night_light:
+        if flowing:
+            self._attr_effect = EFFECT_FLOW
+        elif night_light:
             self._attr_effect = EFFECT_NIGHT_LIGHT
         elif mode == COLOR_MODE_FLOW:
             self._attr_effect = EFFECT_BY_INDEX.get(num(d["current_effect_index"]), EFFECT_OFF)
         else:
             self._attr_effect = EFFECT_OFF
-        if self._attr_effect in EFFECTS:
+        if self._attr_effect == EFFECT_FLOW or self._attr_effect in EFFECTS:
             self._attr_color_mode = ColorMode.BRIGHTNESS
         else:
             self._attr_color_mode = ColorMode.RGB if mode == COLOR_MODE_RGB else ColorMode.COLOR_TEMP
@@ -199,13 +207,28 @@ class MainLight(ArwenLight):
         percent = to_percent(kwargs[ATTR_BRIGHTNESS]) if ATTR_BRIGHTNESS in kwargs else None
         commands: list[tuple[str, list[Any]]] = []
 
+        if effect == EFFECT_FLOW and EFFECT_FLOW in self._attr_effect_list:
+            level = percent or to_percent(self.brightness or 255)
+            if not self.is_on:
+                commands.append(("set_power", ["on", *smooth, POWER_MODE_RGB]))
+            commands.append(("start_cf", [0, 0, flow_expression(level)]))
+            await self.coordinator.async_send(commands, flow_brightness=level)
+            return
+
+        leaving_flow = self.effect == EFFECT_FLOW and (
+            effect is not None or color_power_mode(kwargs) is not None
+        )
+        if leaving_flow:
+            commands.append(("stop_cf", []))
+
         # Night light has its own brightness (nl_br) and is set with one command.
         if effect == EFFECT_NIGHT_LIGHT or (
             effect is None and self._attr_effect == EFFECT_NIGHT_LIGHT and self._attr_is_on
             and ATTR_RGB_COLOR not in kwargs and ATTR_COLOR_TEMP_KELVIN not in kwargs
         ):
             moon = percent or to_percent(self._attr_brightness or 128)
-            await self.coordinator.async_send([("set_scene", ["nightlight", moon, *smooth])])
+            commands.append(("set_scene", ["nightlight", moon, *smooth]))
+            await self.coordinator.async_send(commands)
             return
 
         power_mode = color_power_mode(kwargs)
@@ -326,9 +349,8 @@ class ColorcLight(GU10Light):
         percent = to_percent(kwargs[ATTR_BRIGHTNESS]) if ATTR_BRIGHTNESS in kwargs else None
         if effect == EFFECT_FLOW:
             level = percent or to_percent(self.brightness or 255)
-            expression = ",".join(f"{FLOW_STEP_MS},1,{color},{level}" for color in FLOW_COLORS)
             await self.coordinator.async_send(
-                [("set_scene", ["cf", 0, 0, expression])], flow_brightness=level,
+                [("set_scene", ["cf", 0, 0, flow_expression(level)])], flow_brightness=level,
             )
             return
 
@@ -374,7 +396,8 @@ class AmbientLight(ArwenLight):
 
     _attr_translation_key = "ambient"
     _prefix = "bg_"
-    _attr_supported_features = LightEntityFeature.TRANSITION
+    _attr_supported_features = LightEntityFeature.TRANSITION | LightEntityFeature.EFFECT
+    _attr_effect_list = [EFFECT_OFF, EFFECT_FLOW]
 
     def __init__(self, coordinator: ArwenCoordinator) -> None:
         super().__init__(coordinator, "ambient")
@@ -385,12 +408,32 @@ class AmbientLight(ArwenLight):
         self._attr_brightness = to_brightness(d["bg_bright"])
         self._attr_color_temp_kelvin = clamp_kelvin(num(d["bg_ct"], MIN_KELVIN))
         self._attr_rgb_color = to_rgb(d["bg_rgb"])
-        self._attr_color_mode = ColorMode.RGB if num(d["bg_lmode"]) == COLOR_MODE_RGB else ColorMode.COLOR_TEMP
+        flowing = self._attr_is_on and str(d.get("bg_flowing")) == "1"
+        self._attr_effect = EFFECT_FLOW if flowing else EFFECT_OFF
+        if flowing:
+            self._attr_color_mode = ColorMode.BRIGHTNESS
+        else:
+            self._attr_color_mode = ColorMode.RGB if num(d["bg_lmode"]) == COLOR_MODE_RGB else ColorMode.COLOR_TEMP
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on and apply color and brightness with the requested fade."""
         smooth = fade(kwargs, self._default_ms)
         commands: list[tuple[str, list[Any]]] = []
+        effect = kwargs.get(ATTR_EFFECT)
+        percent = to_percent(kwargs[ATTR_BRIGHTNESS]) if ATTR_BRIGHTNESS in kwargs else None
+        if effect == EFFECT_FLOW:
+            level = percent or to_percent(self.brightness or 255)
+            if not self.is_on:
+                commands.append(("bg_set_power", ["on", *smooth, POWER_MODE_RGB]))
+            # Keep the color reached at the moment the flow is stopped.
+            commands.append(("bg_start_cf", [0, 1, flow_expression(level)]))
+            await self.coordinator.async_send(commands)
+            return
+
+        if self.effect == EFFECT_FLOW and (
+            effect == EFFECT_OFF or color_power_mode(kwargs) is not None
+        ):
+            commands.append(("bg_stop_cf", []))
         if not self._attr_is_on:
             power_mode = color_power_mode(kwargs)
             commands.append(("bg_set_power", ["on", *smooth] + ([power_mode] if power_mode else [])))
@@ -398,8 +441,8 @@ class AmbientLight(ArwenLight):
             commands.append(("bg_set_rgb", [from_rgb(kwargs[ATTR_RGB_COLOR]), *smooth]))
         if ATTR_COLOR_TEMP_KELVIN in kwargs:
             commands.append(("bg_set_ct_abx", [clamp_kelvin(kwargs[ATTR_COLOR_TEMP_KELVIN]), *smooth]))
-        if ATTR_BRIGHTNESS in kwargs:
-            commands.append(("bg_set_bright", [to_percent(kwargs[ATTR_BRIGHTNESS]), *smooth]))
+        if percent is not None:
+            commands.append(("bg_set_bright", [percent, *smooth]))
         await self.coordinator.async_send(commands)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
