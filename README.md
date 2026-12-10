@@ -85,35 +85,11 @@ servers, so those menus are outside the local device integration.
 GU10 commands and Home Assistant entities were checked against simulated miIO
 responses. Testing on physical GU10 W1 hardware is pending.
 
-## Voice control of effects
+## Light effects
 
-Expose the primary `light` entity to Assist and give it a distinct name or
-alias. The integration registers phrases for the built-in conversation agent
-in Russian, English, and German. No configuration files are needed. Use the
-pipeline language and the light name or an alias. Russian commands also
-recognize common inflected forms of names, areas, and effect names.
-You can say «на лампе», «для лампы», or «у лампы» before the light's name.
-«Светильник» works the same way, and either word can be omitted.
-
-| Action | Russian example | English example |
-|---|---|---|
-| Start | Включи эффект радугу на светильнике Люстра | Start effect Rainbow on chandelier |
-| Stop | Выключи эффект у люстры | Stop effect on chandelier |
-| List | Какие эффекты доступны у лампы Спот | List effects on chandelier |
-
-For Russian room commands, assign the devices to a Home Assistant area.
-Say «Включи эффект волны в гостиной» to start Flow on every exposed light in
-the area that supports it. «Какие эффекты есть в гостиной?» lists the combined
-effects without duplicates, and «Выключи эффекты в гостиной» stops active
-effects there. Area names and their aliases are matched locally.
-From a voice satellite assigned to an area, «Включи эффект Блеск» and
-«Выключи эффект» use that area. Assist asks for a room or light name when
-the voice command has no source area.
-
-A preposition can also be part of a light name. «Включи эффект Блеск у входа»
-can address a light named «У входа» or «Вход». If both match, Assist asks for
-clarification before changing the lights. Use «на лампе У входа» to specify the
-full light name. Use «в комнате Гостиная» to explicitly target an area.
+For voice control, configure Home Assistant custom sentences and an intent
+script that calls the standard `light.turn_on` action with an `effect`.
+See [Home Assistant's custom sentences documentation](https://www.home-assistant.io/voice_control/custom_sentences_yaml).
 
 Use the effects listed for the target light. Arwen D offers its main-light
 effects plus Flow on its main RGB ring. It also offers Flow on its ambient light.
@@ -125,10 +101,6 @@ An already-off lamp stays off.
 
 Arwen D Flow depends on the firmware accepting the flow commands over miIO and
 reporting `flowing` for the main light or `bg_flowing` for the ambient light.
-
-LLM conversation agents can also call the Yeelight effect tool when Home
-Assistant device control is enabled. The tool accepts either a light name or
-an area, plus an effect name, `off`, or `list`.
 
 ## Startup settings
 
